@@ -6,7 +6,10 @@ from unittest import mock
 import pytest
 
 from pulsar.client import util as client_util
-from pulsar.client.action_mapper import RemoteCopyAction
+from pulsar.client.action_mapper import (
+    NoneAction,
+    RemoteCopyAction,
+)
 from pulsar.client.transport.transient import is_transient_http_error
 from pulsar.managers.staging.post import (
     postprocess,
@@ -185,6 +188,19 @@ def test_missing_regular_output_still_fails_collection(sleeps):
         assert executor.retried == []
         backoff_sleep.assert_not_called()
         assert nfs_sleep.call_count == client_util.DEFAULT_OUTPUT_COLLECTION_RETRIES
+
+
+def test_missing_output_without_staging_is_not_checked(sleeps):
+    """A shared-filesystem output has nothing to stage, so a missing one neither waits nor fails."""
+    nfs_sleep, _ = sleeps
+    with temp_directory() as client_directory, temp_job_directory() as job_directory:
+        job_directory.setup()
+        action = NoneAction({"path": os.path.join(client_directory, "dataset_1.dat")})
+        collector = PulsarServerOutputCollector(job_directory, _RecordingExecutor(), lambda: False)
+
+        collector.collect_output(None, "output", action, "dataset_1.dat")
+
+        nfs_sleep.assert_not_called()
 
 
 def test_cancelled_job_does_not_wait_for_missing_output(sleeps):
